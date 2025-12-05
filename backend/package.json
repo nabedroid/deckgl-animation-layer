@@ -1,0 +1,13 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "node-cron": "^3.0.3",
+    "node-fetch": "^3.3.2",
+    "protobufjs": "^7.5.4"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  }
+}

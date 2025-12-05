@@ -1,0 +1,25 @@
+services:
+  frontend:
+    container_name: frontend
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    volumes:
+      - ./frontend/src:/app/src
+      - ./common/public/snapshots:/app/public/snapshots
+    environment:
+      - VITE_GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
+      - VITE_GOOGLE_MAP_ID=${GOOGLE_MAP_ID}
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    ports:
+      - "3000:3000"
+    command: npm run dev
+  backend:
+    container_name: backend
+    volumes:
+      - ./common/public/snapshots:/app/public/snapshots
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: npm run start
