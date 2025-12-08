@@ -3,15 +3,20 @@ import React from 'react';
 import {APIProvider, Map} from '@vis.gl/react-google-maps';
 import {useMap} from '@vis.gl/react-google-maps';
 import {GoogleMapsOverlay} from '@deck.gl/google-maps';
+import {animate} from "popmotion";
 import {TripsLayer} from '@deck.gl/geo-layers';
-
-import TimeController from './components/TimeController';
-import TimestampView from './components/TimestampView';
-import LoadingSpinner from './components/LoadingSpinner';
+import {IconLayer} from '@deck.gl/layers';
 import TripsIconLayer from './layers/TripsIconLayer';
+import {AmbientLight, PointLight, LightingEffect} from '@deck.gl/core';
+import {DataFilterExtension} from '@deck.gl/extensions';
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 const GOOGLE_MAP_ID = import.meta.env.VITE_GOOGLE_MAP_ID;
+
+const lightningEffect = new LightingEffect({
+  ambientLight: new AmbientLight({color: [255, 255, 255], intensity: 1.0}),
+  pointLight: new PointLight({color: [255, 255, 255], intensity: 2.0, position: [-74.05, 40.7, 8000]})
+});
 
 function DeckGLOverlay(props) {
   const map = useMap();
@@ -26,101 +31,109 @@ function DeckGLOverlay(props) {
   return null;
 }
 
-function App() {
+function findSegment(arr, num) {
+  if (arr.length === 0 || num < arr[0]) return [null, 0];
+  for (let i = 0; i < arr.length - 1; i++) {
+    if (num >= arr[i] && num < arr[i + 1]) return [i, i + 1];
+  }
+  return [arr.length - 1, null];
+}
 
-  const [visibles, setVisibles] = React.useState({ tripsLayer: true, tripsiconlayer: true });
-  const [isLoading, setIsLoading] = React.useState(false);
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function App({
+  trailLength = 180,
+  loopLength = 1800,
+  animationSpeed = 5,
+}) {
+
   const [data, setData] = React.useState([]);
-  const [currentTime, setCurrentTime] = React.useState(0);
-  const [minTime, setMinTime] = React.useState(0);
-  const [maxTime, setMaxTime] = React.useState(3000);
-  const [step, setStep] = React.useState(10);
+  const [time, setTime] = React.useState(0);
 
   React.useEffect(() => {
     const fetchData = async () => {
-      const res = await fetch("vehiclepositions.json");
-      const vehiclepositions = await res.json();
-      const min = Math.min(...vehiclepositions.map(data => data.timestamps[0]));
-      const max = Math.max(...vehiclepositions.map(data => data.timestamps.at(-1)))
-      setData(vehiclepositions);
-      setIsLoading(false);
-      setCurrentTime(min);
-      setMinTime(min);
-      setMaxTime(max);
+      const response = await fetch('https://raw.githubusercontent.com/visgl/deck.gl-data/master/examples/trips/trips-v7.json');
+      setData(await response.json());
     };
-    setIsLoading(true);
     fetchData();
-  }, [setIsLoading, setData, setCurrentTime, setMinTime, setMaxTime]);
+  }, []);
+
+  React.useEffect(() => {
+    const animation = animate({
+      from: 0,
+      to: loopLength,
+      duration: (loopLength * 60) / animationSpeed,
+      repeat: Infinity,
+      onUpdate: setTime,
+    });
+    return () => animation.stop();
+  }, [loopLength, animationSpeed]);
 
   const layers = [
-    // new TripsIconLayer({
-    //   id: 'TripsIconLayer',
-    //   data: data,
-    //   currentTime: currentTime,
-    //   getPath: d => d.path,
-    //   getTimestamps: d => d.timestamps,
-    //   getTooltip: d => d.id,
-    //   getSize: 40,
-    //   getColor: [0, 128, 50],
-    //   widthMinPixels: 5,
-    //   getIcon: d => "bus",
-    //   iconAtlas: "icon-atlas.png",
-    //   iconMapping: {
-    //     bus: { x: 0, y: 0, width: 256, height: 256, mask: true }
-    //   },
-    //   pickable: true,
-    //   // visible: visibles.tripsiconlayer,
-    // }),
     new TripsLayer({
-      id: "tripsLayer",
+      id: "trips-layer",
       data: data,
-      currentTime: currentTime,
       getPath: d => d.path,
       getTimestamps: d => d.timestamps,
-      getTooltip: d => d.id,
-      getColor: [128, 0, 50],
-      widthMinPixels: 5,
-      trailLength: 300,
-      capRounded: true,
+      getColor: d => (d.vendor === 0 ? [253, 128, 93] : [23, 184, 190]),
+      opacity: 0.5,
+      widthMinPixels: 2,
       jointRounded: true,
-      visible: visibles.tripsLayer,
+      capRounded: true,
+      trailLength,
+      currentTime: time,
+      shadowEnabled: false,
+    }),
+    // new IconLayer({
+    //   id: "icon-layer",
+    //   data: data,
+    //   getSize: 40,
+    //   getIcon: "bus",
+    //   getPosition: d => {
+    //     // 移動区間を取得
+    //     const [start, end] = findSegment(d.timestamps, time);
+    //     // 現在時間が区間外の場合は null island
+    //     if (start === null || end === null) return [0, 0];
+    //     // 現在地を線形補間
+    //     const t = (time - d.timestamps[start]) / (d.timestamps[end] - d.timestamps[start]);
+    //     return [mix(d.path[start][0], d.path[end][0], t), mix(d.path[start][1], d.path[end][1], t)];
+    //   },
+    //   getColor: d => d.vendor === 0 ? [253, 128, 93] : [23, 184, 190],
+    //   iconAtlas: "icon-atlas.png",
+    //   iconMapping: {bus: {x: 0, y: 0, width: 256, height: 256, mask: true}},
+    //   // 時間外のデータを除外する
+    //   getFilterValue : d => d.timestamps[0] <= time && time <= d.timestamps[d.timestamps.length - 1] ? 1 : 0,
+    //   filterRange: [1, 1],
+    //   extensions: [new DataFilterExtension({filterSize: 1})],
+    //   // date, time 更新時に getPosition、getFilterValue を再評価する
+    //   updateTriggers: {
+    //     getPosition: [data, time],
+    //     getFilterValue: [data, time],
+    //   },
+    // }),
+    new TripsIconLayer({
+      id: "trips-icon-layer",
+      data: data,
+      getSize: 40,
+      getIcon: "bus",
+      getPath: d => d.path,
+      getTimestamps: d => d.timestamps,
+      currentTime: time,
+      getColor: d => d.vendor === 0 ? [253, 128, 93] : [23, 184, 190],
+      iconAtlas: "icon-atlas.png",
+      iconMapping: {bus: {x: 0, y: 0, width: 256, height: 256, mask: true}},
     }),
   ];
 
-  // const getTooltip = React.useCallback(({ picked, index, layer, sourceLayer, object, x, y, coordinate, viewport }) => {
-  //   return object && object.tooltip;
-  // }, []);
-  const getTooltip = () => null;
-
   return (
     <div style={{ position: 'relative', width: '100vw', height: '100vh' }}>
-      {/* <LoadingSpinner isLoading={isLoading} message="データロード中..." /> */}
       <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
-        <Map defaultCenter={{lat: 33.57, lng: 130.25}} defaultZoom={11} mapId={GOOGLE_MAP_ID}>
-          <DeckGLOverlay layers={layers} getTooltip={getTooltip}/>
+        <Map reuseMap defaultCenter={{lng: -74.00, lat: 40.72}} defaultZoom={13} mapId={GOOGLE_MAP_ID} colorScheme="DARK">
+          <DeckGLOverlay layers={layers} effects={[lightningEffect]} />
         </Map>
       </APIProvider>
-      <TimestampView unixtime={currentTime} />
-      <TimeController
-        currentTime={currentTime}
-        setCurrentTime={setCurrentTime}
-        minTime={minTime}
-        maxTime={maxTime}
-        step={step}
-        style={{
-          position: 'absolute',
-          bottom: '20px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '90%', // 横幅を画面の90%までに
-          maxWidth: '800px', // デスクトップでの上限
-          background: 'rgba(255,255,255,0.8)',
-          borderRadius: '12px',
-          padding: '8px 16px',
-          boxShadow: '0 2px 10px rgba(0,0,0,0.3)',
-          zIndex: 1000
-        }}
-      />
     </div>
   );
 }

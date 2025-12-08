@@ -6,10 +6,11 @@ import {CompositeLayer} from '@deck.gl/core';
 export default class TripsIconLayer extends CompositeLayer {
   static layerName = 'TripsIconLayer';
 
-  updateState({props, oldProps, changeFlags}) {
-    // アイコンの移動経路とタイムスタンプを1区間の移動ごとに分割する
-    //
-    // { path: [[lon1, lat1], [lon2, lat2], [lon3, lat3]], timstamps: [t1, t2, t3] }
+  updateState({props, oldProps, context, changeFlags}) {
+    // アイコンの移動経路とタイムスタンプを1区間ごとに分割する
+    // [
+    //   { id: 1, path: [[lon1, lat1], [lon2, lat2], [lon3, lat3]], timstamps: [t1, t2, t3] },
+    // ]
     // ↓
     // [
     //   pos1 から pos2 への移動
@@ -20,13 +21,12 @@ export default class TripsIconLayer extends CompositeLayer {
     if (changeFlags.dataChanged) {
       const data = [];
       for (const d of this.props.data) {
-        const tooltip = this.props.getTooltip(d);
         const path = this.props.getPath(d);
         const timestamps = this.props.getTimestamps(d);
         const length = Math.min(path.length, timestamps.length);
         for (let i = 0; i < length - 1; i++) {
           data.push({
-            tooltip: tooltip,
+            ...d,
             instancePositions: [...path[i], 0],
             instanceNextPositions: [...path[i + 1], 0],
             instanceTimestamp: timestamps[i],
@@ -70,7 +70,6 @@ class _TripsIconLayer extends IconLayer {
       instanceNextTimestamp: { size: 1, accessor: "getInstanceNextTimestamp" },
     });
   }
-
 
   getShaders() {
     const shaders = super.getShaders();

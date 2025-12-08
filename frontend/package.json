@@ -19,7 +19,8 @@
     "@mui/material": "^5.15.20",
     "@emotion/react": "^11.10.5",
     "@emotion/styled": "^11.10.5",
-    "protobufjs": "^7.5.4"
+    "protobufjs": "^7.5.4",
+    "popmotion": "11.0.5"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
